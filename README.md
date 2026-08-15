@@ -1,89 +1,104 @@
-# Interviewly - Real-Time Technical Interview Platform
+# Interviewly
 
-A full-stack real-time technical interview platform that allows interviewers to schedule meetings, conduct live audio/video calls with candidates via peer-to-peer connections, and collaborate simultaneously on a shared code editor.
+Real-time technical interview platform with peer-to-peer video, a synchronized collaborative code editor, and role-based interview workflows for interviewers and candidates.
 
-The platform implements role-based access control, low-latency communication using WebRTC, and real-time document synchronization through Socket.io.
+**Live demo:** https://interviewly-lake.vercel.app/
 
----
-
-## Tech Stack
-
-### Frontend
-- React.js
-- Tailwind CSS
-
-### Backend
-- Node.js
-- Express.js
-
-### Real-Time Communication
-- WebRTC (Peer-to-Peer Audio & Video)
-- Socket.io (Real-Time Code Sync & Chat Messaging)
-
-### Database
-- MongoDB
-- Mongoose (ODM)
 
 ---
 
-## Features
+## What it does
 
-### Interviewer Features
-
-- Create and schedule interviews via an interactive calendar dashboard
-- Search and lookup candidate profiles by email or history
-- Conduct dual-stream video and audio calls
-- Access a collaborative code editor with live syntax highlighting
-- Take private evaluator notes during live sessions
-- End interviews to permanently save code snapshots and update session states
-
-### Candidate Features
-
-- View personalized upcoming interview schedules
-- Join secure, unique interview rooms via generated room IDs
-- Collaborate on code in real-time with automatic turn switching
-- Exchange direct messages with the interviewer through an integrated chat panel
-- Complete interviews with clear transition and completion states
-
-### Real-Time Synchronization
-
-- Peer-to-peer low-latency video and audio tracks via WebRTC mesh connections
-- Event-driven WebSocket layer utilizing Socket.io for code updates
-- Turn-based editor locking mechanics to cleanly prevent text-merge conflicts
-- Instant synchronization of real-time text chat messages
+Interviewly lets an interviewer schedule a session, then run it live: audio/video call, shared code editor, and chat, all in one room. Interviewers get a calendar dashboard, candidate lookup, and private evaluation notes; candidates join via a unique room link and collaborate on code in real time. When the session ends, the code snapshot and session state are saved for later review.
 
 ---
 
-## System Architecture
+## Technical highlights
 
-### User Roles
+**WebRTC signaling server** — Peer-to-peer audio/video is negotiated through a custom signaling layer built on Socket.io: offer/answer exchange and ICE candidate relay happen over WebSockets, while the actual media streams flow directly between peers for low latency.
 
-#### Interviewer
+**Real-time collaborative code editor** — Code changes sync across interviewer and candidate via Socket.io events, with turn-based editor locking so both sides can't write to the same region simultaneously and clobber each other's edits — a simpler, more predictable alternative to full operational-transform/CRDT merging.
 
-- Schedule interviews
-- Manage calendar dashboard
-- Edit live code template
-- Access private developer evaluation notes
-- End session controls
+**Role-based access control** — Interviewer and candidate roles get distinct permissions and UI: only interviewers can end sessions, edit the code template, or see private evaluation notes; candidates get a scoped view limited to their assigned room.
 
-#### Candidate
+**Session lifecycle management** — Interview rooms are generated with unique tokens, and ending a session triggers a permanent save of the final code snapshot plus a session-state transition, so nothing live is lost once the call ends.
 
-- Join assigned interview room
-- Write code dynamically during their turn
-- Interact via live text and audio/video chat
+**Dual-channel real-time layer** — WebRTC handles the media (video/audio) while Socket.io independently handles application state (code sync, chat, presence) — separating the low-latency media path from the event-driven app logic.
 
 ---
 
-## Database Design
+## Architecture
 
-Core collections include:
+```
+        ┌──────────────┐            ┌──────────────┐
+        │  Interviewer │            │  Candidate   │
+        │   (React)    │            │   (React)    │
+        └──────┬───────┘            └──────┬───────┘
+               │                            │
+               │      WebRTC (P2P)          │
+               │◄──────media stream────────►│
+               │                            │
+               │      Socket.io (WS)        │
+               ├──────signaling/code────────┤
+               │      /chat events          │
+               └──────────────┬─────────────┘
+                               │
+                      ┌────────▼────────┐
+                      │  Node.js /      │
+                      │  Express server │
+                      └────────┬────────┘
+                               │
+                      ┌────────▼────────┐
+                      │  MongoDB        │
+                      │  (Mongoose ODM) │
+                      └─────────────────┘
+```
 
-- Users (Interviewer/Candidate metadata)
-- Interviews (Room status, scheduled timings, token codes)
-- Candidates (Historical information, email entries)
-- Interview Sessions (Saved code snapshots, private evaluation notes)
+**Interview room flow:**
 
-Relationships:
+1. Interviewer schedules an interview and generates a unique room token
+2. Candidate joins the room via the token; WebRTC handshake negotiated through the Socket.io signaling channel
+3. Audio/video streams connect peer-to-peer; code editor and chat state sync via Socket.io events
+4. Editor locking hands write access back and forth by turn to prevent merge conflicts
+5. On session end, the final code snapshot and evaluation notes are persisted and session state is updated
+
+---
+
+## User roles
+
+**Interviewer**
+- Schedule interviews via a calendar dashboard
+- Look up candidates by email or interview history
+- Edit the live code template
+- Take private evaluation notes during the session
+- End the session and finalize saved state
+
+**Candidate**
+- View upcoming assigned interviews
+- Join a secure room via a generated token
+- Collaborate on code with turn-based write access
+- Chat directly with the interviewer in real time
+
+---
+
+## Tech stack
+
+| Layer | Choices |
+|---|---|
+| Frontend | React.js, Tailwind CSS |
+| Backend | Node.js, Express.js |
+| Real-time | WebRTC (P2P audio/video), Socket.io (code sync, chat, signaling) |
+| Database | MongoDB, Mongoose |
+
+---
+
+## Database design
+
+Core collections:
+- **Users** — interviewer/candidate metadata
+- **Interviews** — room status, scheduled timings, room tokens
+- **Candidates** — historical info, email records
+- **Interview Sessions** — saved code snapshots, private evaluation notes
 
 ```text
 Interviewer (User)
@@ -98,4 +113,5 @@ Interview Room
 
 Candidate (User)
  ├── Receives Interview Invite
- └── Accesses Room Room via Token ID
+ └── Accesses Room via Token ID
+```
